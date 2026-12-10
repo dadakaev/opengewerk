@@ -1,4 +1,5 @@
-import { tenantIsolation, tenantColumn, timestamps } from '@opengewerk/platform-server'
+import { tenantIsolation, timestamps } from '@opengewerk/platform-server'
+import { tenantColumn } from '@opengewerk/platform-server/schema'
 import { date, index, integer, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 
 /**
