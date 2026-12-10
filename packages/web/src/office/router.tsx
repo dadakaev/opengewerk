@@ -43,6 +43,8 @@ const screens = {
   deadlineSettings: () => import('./screens/deadline-settings.js'),
   deadlines: () => import('./screens/deadlines.js'),
   documentList: () => import('./screens/document-list.js'),
+  expenses: () => import('./screens/expenses.js'),
+  dataExport: () => import('./screens/data-export.js'),
   documents: () => import('./screens/documents.js'),
   installations: () => import('./screens/installations.js'),
   appliances: () => import('./screens/appliances.js'),
@@ -108,6 +110,8 @@ const DeadlineListScreen = lazyRouteComponent(screens.deadlines, 'DeadlineListSc
 const DocumentList = lazyRouteComponent(screens.documentList, 'DocumentList')
 const InvoiceList = lazyRouteComponent(screens.documentList, 'InvoiceList')
 const OfferList = lazyRouteComponent(screens.documentList, 'OfferList')
+const ExpensesScreen = lazyRouteComponent(screens.expenses, 'ExpensesScreen')
+const DataExportScreen = lazyRouteComponent(screens.dataExport, 'DataExportScreen')
 const DocumentScreen = lazyRouteComponent(screens.documents, 'DocumentScreen')
 const InstallationList = lazyRouteComponent(screens.installations, 'InstallationList')
 const InstallationScreen = lazyRouteComponent(screens.installations, 'InstallationScreen')
@@ -432,6 +436,8 @@ const routes = [
   createRoute({ getParentRoute: () => office, path: '/belege', component: DocumentList }),
   // The two entries the menu shows on their own, the same list narrowed.
   createRoute({ getParentRoute: () => office, path: '/rechnungen', component: InvoiceList }),
+  createRoute({ getParentRoute: () => office, path: '/ausgaben', component: ExpensesScreen }),
+  createRoute({ getParentRoute: () => office, path: '/export', component: DataExportScreen }),
   createRoute({ getParentRoute: () => office, path: '/angebote', component: OfferList }),
   createRoute({
     getParentRoute: () => office,

@@ -94,6 +94,7 @@ import { InstallationsController } from './installations.controller.js'
 import { InstructionsController } from './instructions.controller.js'
 import { JobsController } from './jobs.controller.js'
 import { ChartController } from './chart.controller.js'
+import { ExpensesController } from './expenses.controller.js'
 import { JournalController } from './journal.controller.js'
 import { LetterheadController } from './letterhead.controller.js'
 import { ReportFieldsController } from './report-fields.controller.js'
@@ -385,6 +386,7 @@ export class ApiModule {
         InstructionsController,
         ...mailing.controllers,
         ChartController,
+        ExpensesController,
         JournalController,
         LetterheadController,
         ...backingUp.controllers,

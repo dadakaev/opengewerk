@@ -1,5 +1,5 @@
 import type { NavigationGroup } from '@opengewerk/platform-web/office'
-import { Calendar, CalendarRange, File, Users } from 'lucide-react'
+import { Calendar, CalendarRange, Download, Euro, File, Users } from 'lucide-react'
 
 import { useMay } from '../app/queries.js'
 
@@ -29,6 +29,8 @@ export function useNavigation(): readonly NavigationGroup[] {
               { to: '/rechnungen', label: 'Rechnungen', icon: File },
             ]
           : []),
+        { to: '/ausgaben', label: 'Ausgaben', icon: Euro },
+        { to: '/export', label: 'Daten-Export', icon: Download },
       ],
     },
   ]
