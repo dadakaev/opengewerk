@@ -48,11 +48,29 @@ const offers = new Set(['quote', 'cost_estimate'])
  * All documents of the business, `belege_liste()` of the canvas (#219): until
  * now a document was only found through its job or its customer.
  */
-export function DocumentList() {
+export function DocumentList({
+  only,
+}: {
+  /** Narrowed to what the menu shows on its own, "Angebote" or "Rechnungen". */
+  readonly only?: 'offers' | 'invoices'
+} = {}) {
   const documents = useRecords('documents')
   const customers = useRecords('customers')
   const gross = useGrossByDocument()
   const open = useOpen()
+
+  const shown = useMemo(() => {
+    if (only === 'invoices')
+      return documents.filter((row: RecordState) => isInvoice(documentKindOf(row)))
+
+    if (only === 'offers')
+      return documents.filter((row: RecordState) => offers.has(documentKindOf(row)))
+
+    return documents
+  }, [documents, only])
+
+  const title =
+    only === 'invoices' ? 'Rechnungen' : only === 'offers' ? 'Angebote' : 'Belege'
 
   const names = useMemo(
     () => new Map(customers.map((customer) => [String(customer['id']), text(customer, 'name')])),
@@ -125,9 +143,15 @@ export function DocumentList() {
 
   return (
     <ListScreen
-      title="Belege"
-      caption="Alle Belege des Betriebs"
-      rows={documents}
+      title={title}
+      caption={
+        only === 'invoices'
+          ? 'Alle Rechnungen des Betriebs'
+          : only === 'offers'
+            ? 'Alle Angebote des Betriebs'
+            : 'Alle Belege des Betriebs'
+      }
+      rows={shown}
       columns={columns}
       hrefFor={(row) => `/belege/${String(row['id'])}`}
       searchLabel="Belege durchsuchen"
@@ -171,9 +195,24 @@ export function DocumentList() {
       }
       empty={{
         icon: File,
-        title: 'Noch kein Beleg angelegt',
+        title:
+          only === 'invoices'
+            ? 'Noch keine Rechnung angelegt'
+            : only === 'offers'
+              ? 'Noch kein Angebot angelegt'
+              : 'Noch kein Beleg angelegt',
         text: 'Ein Beleg entsteht am Auftrag: Angebot und Kostenvoranschlag in seinem Kopf, alles Weitere aus ihnen.',
       }}
     />
   )
+}
+
+/** The invoices alone, behind the menu entry "Rechnungen". */
+export function InvoiceList() {
+  return <DocumentList only="invoices" />
+}
+
+/** The offers alone, behind the menu entry "Angebote". */
+export function OfferList() {
+  return <DocumentList only="offers" />
 }
