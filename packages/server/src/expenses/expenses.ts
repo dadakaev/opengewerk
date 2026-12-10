@@ -1,3 +1,4 @@
+import type { TenantId } from '@opengewerk/domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 
@@ -121,7 +122,7 @@ export async function listExpenses(tx: TenantTransaction): Promise<readonly Expe
 
 export async function createExpense(
   tx: TenantTransaction,
-  tenantId: string,
+  tenantId: TenantId,
   userId: string | undefined,
   input: ExpenseInput,
 ): Promise<Expense> {
