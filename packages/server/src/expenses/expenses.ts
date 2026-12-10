@@ -2,7 +2,7 @@ import type { TenantId } from '@opengewerk/domain'
 import type { TenantTransaction } from '@opengewerk/platform-server'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 
-import { expenses } from '../database/schema/index.js'
+import { expenses, files } from '../database/schema/index.js'
 
 /** The categories the menu offers; anything else is refused. */
 export const expenseCategories = [
@@ -29,7 +29,31 @@ export interface ExpenseInput {
   readonly note: string | null
 }
 
-export type Expense = typeof expenses.$inferSelect
+export interface ExpenseReceiptView {
+  readonly name: string
+  readonly mediaType: string
+  readonly sizeBytes: number
+}
+
+export interface ExpenseView {
+  readonly id: string
+  readonly spentOn: string
+  readonly payee: string
+  readonly purpose: string
+  readonly category: string
+  readonly netCents: number
+  readonly vatRate: number
+  readonly grossCents: number
+  readonly paymentMethod: string
+  readonly note: string | null
+  readonly receipt: ExpenseReceiptView | null
+}
+
+export interface ExpenseReceiptFile {
+  readonly sha256: string
+  readonly mediaType: string
+  readonly name: string
+}
 
 /** A sentence for the form, shown under its button. */
 export class ExpenseRefused extends Error {}
@@ -87,6 +111,12 @@ export function readExpense(body: unknown): ExpenseInput {
     sentence('Diese Zahlungsart gibt es nicht.')
   }
 
+  const grossCents = number('grossCents')
+
+  if (grossCents <= 0) {
+    sentence('Der Betrag muss größer als 0 sein.')
+  }
+
   const vatRate = number('vatRate')
 
   if (vatRate > 30) {
@@ -100,7 +130,7 @@ export function readExpense(body: unknown): ExpenseInput {
     payee: string('payee'),
     purpose: string('purpose'),
     category,
-    grossCents: number('grossCents'),
+    grossCents,
     vatRate,
     paymentMethod,
     note: typeof note === 'string' && note.trim() !== '' ? note.trim() : null,
@@ -112,12 +142,61 @@ export function netOf(grossCents: number, vatRate: number): number {
   return Math.round((grossCents * 100) / (100 + vatRate))
 }
 
-export async function listExpenses(tx: TenantTransaction): Promise<readonly Expense[]> {
-  return tx
-    .select()
+function toView(row: {
+  expense: typeof expenses.$inferSelect
+  file: { mediaType: string; sizeBytes: number } | null
+}): ExpenseView {
+  return {
+    id: row.expense.id,
+    spentOn: row.expense.spentOn,
+    payee: row.expense.payee,
+    purpose: row.expense.purpose,
+    category: row.expense.category,
+    netCents: row.expense.netCents,
+    vatRate: row.expense.vatRate,
+    grossCents: row.expense.grossCents,
+    paymentMethod: row.expense.paymentMethod,
+    note: row.expense.note,
+    receipt:
+      row.file === null
+        ? null
+        : {
+            name: row.expense.receiptName ?? 'Beleg',
+            mediaType: row.file.mediaType,
+            sizeBytes: row.file.sizeBytes,
+          },
+  }
+}
+
+export async function listExpenses(tx: TenantTransaction): Promise<readonly ExpenseView[]> {
+  const rows = await tx
+    .select({
+      expense: expenses,
+      file: { mediaType: files.mediaType, sizeBytes: files.sizeBytes },
+    })
     .from(expenses)
+    .leftJoin(files, eq(expenses.receiptFileId, files.id))
     .where(isNull(expenses.deletedAt))
     .orderBy(desc(expenses.spentOn), desc(expenses.createdAt))
+
+  return rows.map(toView)
+}
+
+export async function findExpense(
+  tx: TenantTransaction,
+  id: string,
+): Promise<ExpenseView | null> {
+  const [row] = await tx
+    .select({
+      expense: expenses,
+      file: { mediaType: files.mediaType, sizeBytes: files.sizeBytes },
+    })
+    .from(expenses)
+    .leftJoin(files, eq(expenses.receiptFileId, files.id))
+    .where(and(eq(expenses.id, id), isNull(expenses.deletedAt)))
+    .limit(1)
+
+  return row ? toView(row) : null
 }
 
 export async function createExpense(
@@ -125,7 +204,7 @@ export async function createExpense(
   tenantId: TenantId,
   userId: string | undefined,
   input: ExpenseInput,
-): Promise<Expense> {
+): Promise<ExpenseView> {
   const [created] = await tx
     .insert(expenses)
     .values({
@@ -147,14 +226,14 @@ export async function createExpense(
     sentence('Die Ausgabe wurde nicht geschrieben.')
   }
 
-  return created
+  return toView({ expense: created, file: null })
 }
 
 export async function updateExpense(
   tx: TenantTransaction,
   id: string,
   input: ExpenseInput,
-): Promise<Expense | null> {
+): Promise<ExpenseView | null> {
   const [updated] = await tx
     .update(expenses)
     .set({
@@ -170,9 +249,86 @@ export async function updateExpense(
       updatedAt: new Date(),
     })
     .where(and(eq(expenses.id, id), isNull(expenses.deletedAt)))
-    .returning()
+    .returning({ id: expenses.id })
 
-  return updated ?? null
+  if (!updated) {
+    return null
+  }
+
+  return findExpense(tx, updated.id)
+}
+
+/** Attaches a stored receipt file to an existing expense. */
+export async function attachExpenseReceipt(
+  tx: TenantTransaction,
+  id: string,
+  fileId: string,
+  receiptName: string,
+): Promise<ExpenseView | null> {
+  const [updated] = await tx
+    .update(expenses)
+    .set({
+      receiptFileId: fileId as never,
+      receiptName,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(expenses.id, id), isNull(expenses.deletedAt)))
+    .returning({ id: expenses.id })
+
+  if (!updated) {
+    return null
+  }
+
+  return findExpense(tx, updated.id)
+}
+
+/** Detaches the receipt link from an expense (blob stays in content store). */
+export async function detachExpenseReceipt(
+  tx: TenantTransaction,
+  id: string,
+): Promise<ExpenseView | null> {
+  const [updated] = await tx
+    .update(expenses)
+    .set({
+      receiptFileId: null,
+      receiptName: null,
+      updatedAt: new Date(),
+    })
+    .where(and(eq(expenses.id, id), isNull(expenses.deletedAt)))
+    .returning({ id: expenses.id })
+
+  if (!updated) {
+    return null
+  }
+
+  return findExpense(tx, updated.id)
+}
+
+/** Looks up the receipt blob metadata for streaming back to the user. */
+export async function expenseReceiptFile(
+  tx: TenantTransaction,
+  id: string,
+): Promise<ExpenseReceiptFile | null> {
+  const [row] = await tx
+    .select({
+      sha256: files.sha256,
+      mediaType: files.mediaType,
+      receiptName: expenses.receiptName,
+    })
+    .from(expenses)
+    .innerJoin(files, eq(expenses.receiptFileId, files.id))
+    .where(and(eq(expenses.id, id), isNull(expenses.deletedAt)))
+    .limit(1)
+
+  if (!row) {
+    return null
+  }
+
+  return {
+    sha256: row.sha256,
+    mediaType: row.mediaType,
+    name: row.receiptName ?? 'beleg',
+  }
 }
 
 /** Deleted means struck out: the row stays, the list leaves it out. */

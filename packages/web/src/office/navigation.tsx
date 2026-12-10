@@ -1,5 +1,5 @@
 import type { NavigationGroup } from '@opengewerk/platform-web/office'
-import { Calendar, CalendarRange, Download, Euro, File, Users } from 'lucide-react'
+import { Calendar, CalendarRange, Download, FileText, Receipt, Users, Wallet } from 'lucide-react'
 
 import { useMay } from '../app/queries.js'
 
@@ -12,9 +12,8 @@ import { useMay } from '../app/queries.js'
  * every request.
  */
 export function useNavigation(): readonly NavigationGroup[] {
-  // Whoever reads documents reads their lists; without the right the two
-  // entries stay away, as they did before.
   const readsDocuments = useMay('document.read')
+  const readsPayments = useMay('payment.read')
 
   return [
     {
@@ -25,11 +24,11 @@ export function useNavigation(): readonly NavigationGroup[] {
         { to: '/auftraege', label: 'Projekte', icon: Calendar, also: ['/termine'] },
         ...(readsDocuments
           ? [
-              { to: '/angebote', label: 'Angebote', icon: File },
-              { to: '/rechnungen', label: 'Rechnungen', icon: File },
+              { to: '/angebote', label: 'Angebote', icon: FileText },
+              { to: '/rechnungen', label: 'Rechnungen', icon: Receipt },
             ]
           : []),
-        { to: '/ausgaben', label: 'Ausgaben', icon: Euro },
+        ...(readsPayments ? [{ to: '/ausgaben', label: 'Ausgaben', icon: Wallet }] : []),
         { to: '/export', label: 'Daten-Export', icon: Download },
       ],
     },
